@@ -47,7 +47,7 @@ The bridge is the "native" part: per-OS Bluetooth transport, per-OS volume, opti
 | Multipoint | Enable or disable dual-device mode, show the paired peer |
 | Device | Battery, firmware, left and right serials |
 | Bridge | Any bridge URL, live state over SSE, works from the hosted page |
-| Extras | Keyboard shortcuts, PWA install, activity log, raw Gaia console |
+| Extras | Keyboard shortcuts, PEQ faders with response curve, raw Gaia console |
 
 Power off is an unverified command: the firmware does not acknowledge it.
 
@@ -55,7 +55,7 @@ Power off is an unverified command: the firmware does not acknowledge it.
 
 | Path | Role |
 |---|---|
-| `docs/` | Static UI, published by GitHub Pages |
+| `docs/index.html` | Single-file UI (inline CSS/JS), published by GitHub Pages |
 | `bridge/transport.py` | RFCOMM transport and paired-device discovery per OS |
 | `bridge/volume.py` | Output volume per OS, `pvolume.py` holds the Windows Core Audio code |
 | `bridge/gaia.py` | Gaia framing, session, EQ codec |
@@ -95,3 +95,4 @@ Unofficial, not affiliated with MOONDROP. Protocol facts cross-checked against
 code is MIT.
 
 EQ writes persist on the earbuds; the Reference preset restores stock tuning.
+

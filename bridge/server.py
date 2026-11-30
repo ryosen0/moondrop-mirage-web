@@ -157,6 +157,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_GET(self):
         path = self.path.split("?")[0]
+        if path in ("/status", "/api/status"):
+            return self._json(self._status())
         if path == "/api/state":
             return self._json(app.state())
         if path == "/api/devices":
@@ -165,10 +167,43 @@ class Handler(BaseHTTPRequestHandler):
             return self._stream()
         return self._static(path)
 
+    def _status(self):
+        """Compact shape used by the single-file rack UI."""
+        s = app.state()
+        return {
+            "left_battery": s["battery"]["left"],
+            "right_battery": s["battery"]["right"],
+            "fw": s["firmware"],
+            "sn_l": s["sn_left"],
+            "sn_r": s["sn_right"],
+            "multipoint": bool(s.get("multipoint")),
+            "peer_devices": s.get("peers") or [],
+            "anc_mode": {0: "normal", 2: "ambient", 4: "anc"}.get(s.get("anc")),
+            "connected": s["connected"],
+            "error": s.get("error"),
+        }
+
     def do_POST(self):
         path = self.path.split("?")[0]
         try:
             body = self._body()
+            if path == "/anc":
+                aliases = {"anc": 4, "adaptive": 4, "normal": 0, "off": 0, "ambient": 2, "transparent": 2}
+                mode = body.get("mode")
+                value = int(body["value"]) if "value" in body else aliases.get(str(mode).lower())
+                if value is None:
+                    raise ValueError(f"unknown anc mode {mode!r}")
+                app.call(app.session.set_anc, value)
+                return self._json(self._status())
+            if path == "/multipoint":
+                enabled = bool(body.get("enabled", body.get("on", True)))
+                app.call(app.session.set_multipoint, enabled)
+                return self._json(self._status())
+            if path in ("/raw_command", "/raw"):
+                payload = parse_hex(body.get("payload", ""))
+                feat, cmd = int(body["feature"]), int(body["cmd"])
+                p, typ = app.call(app.session.request, feat, cmd, payload, 1.5)
+                return self._json({"type": typ, "payload": p.hex(" ")})
             if path == "/api/connect":
                 app.session.disconnect()
                 app.ensure_link()

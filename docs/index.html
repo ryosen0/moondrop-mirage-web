@@ -3,259 +3,732 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Mirage Control</title>
-<meta name="description" content="Noise control, parametric EQ and volume for MOONDROP MIRAGE earbuds over Bluetooth from a PC.">
-<meta name="theme-color" content="#0B0C0E">
-<link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icons/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="style.css">
+<title>MOONDROP // MIRAGE x HATSUNE MIKU — RFCOMM CONTROL</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&family=VT323&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-0:#070a0e; --bg-1:#0a0e14; --bg-2:#111822;
+    --edge-hi:#2c394b; --edge-lo:#05070a;
+    --cyan:#39c5bb; --pink:#ff4081; --amber:#ffb830;
+    --ink:#c3d3e0; --ink-dim:#71879b; --ink-faint:#3d4a58;
+    --mono:'JetBrains Mono',monospace; --crt:'VT323',monospace;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:
+      radial-gradient(1200px 600px at 50% -10%, #101a26 0%, transparent 60%),
+      linear-gradient(180deg,#0a0e14 0%,#070a0e 100%);
+    color:var(--ink);
+    font-family:var(--mono);
+    font-size:12px;
+    padding:18px 14px 40px;
+    min-height:100%;
+  }
+  body::after{
+    content:""; position:fixed; inset:0; pointer-events:none; z-index:90;
+    background:repeating-linear-gradient(180deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px);
+    mix-blend-mode:overlay;
+  }
+  .rack{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+
+  /* ---------- bevel primitives ---------- */
+  .bevel{
+    background:var(--bg-2);
+    border:2px solid var(--edge-lo);
+    box-shadow:
+      inset 1px 1px 0 var(--edge-hi),
+      inset -1px -1px 0 #020304,
+      0 2px 0 #000;
+  }
+  .bevel-in{
+    background:#0b1119;
+    border:2px solid var(--edge-lo);
+    box-shadow:
+      inset 1px 1px 0 #05080c,
+      inset 2px 2px 6px rgba(0,0,0,.75),
+      inset -1px -1px 0 #1b2532;
+  }
+  .label{font-family:var(--crt);font-size:15px;letter-spacing:1px;color:var(--ink-dim);text-transform:uppercase}
+  .tiny{font-size:10px;letter-spacing:1.5px;color:var(--ink-faint);text-transform:uppercase}
+
+  /* ---------- header ---------- */
+  .head{display:flex;align-items:stretch;gap:0;padding:0;overflow:hidden}
+  .head .brand{
+    padding:10px 16px;border-right:2px solid var(--edge-lo);
+    box-shadow:inset -1px 0 0 var(--edge-hi);
+    display:flex;flex-direction:column;justify-content:center;gap:2px;min-width:330px;
+  }
+  .brand h1{
+    font-family:var(--crt);font-size:27px;line-height:.95;margin:0;color:var(--cyan);
+    text-shadow:0 0 8px rgba(57,197,187,.45),0 0 24px rgba(57,197,187,.15);
+    letter-spacing:1px;font-weight:400;
+  }
+  .brand p{margin:0;font-size:9.5px;letter-spacing:2.4px;color:var(--ink-faint)}
+  .head .stat{
+    flex:1;display:grid;grid-template-columns:repeat(4,1fr);
+  }
+  .stat > div{padding:8px 12px;border-right:1px solid #0d131b;box-shadow:inset -1px 0 0 rgba(44,57,75,.35)}
+  .stat > div:last-child{border-right:0;box-shadow:none}
+  .stat .k{font-size:9px;letter-spacing:1.6px;color:var(--ink-faint);display:block;margin-bottom:5px}
+  .stat .v{font-size:13px;color:var(--ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #linkState{font-family:var(--crt);font-size:19px;letter-spacing:1px;display:inline-flex;align-items:center;gap:7px}
+  .led{
+    width:9px;height:9px;display:inline-block;border:1px solid #000;
+    background:#1b2532;box-shadow:inset 0 0 0 1px #0a0f15;
+  }
+  .led.on{background:var(--cyan);box-shadow:0 0 7px rgba(57,197,187,.85),inset 0 0 0 1px #0a2b29}
+  .led.warn{background:var(--amber);box-shadow:0 0 7px rgba(255,184,48,.8)}
+  .led.err{background:var(--pink);box-shadow:0 0 7px rgba(255,64,129,.85)}
+  #linkState.ok{color:var(--cyan)}
+  #linkState.bad{color:var(--pink)}
+
+  /* ---------- generic section ---------- */
+  .sect{padding:12px 14px}
+  .sect-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;border-bottom:1px solid #0d131b;padding-bottom:6px}
+  .sect-head h2{margin:0;font-family:var(--crt);font-size:19px;font-weight:400;letter-spacing:1.5px;color:var(--ink)}
+  .sect-head h2 span{color:var(--cyan)}
+  .sect-head .meta{font-size:10px;color:var(--ink-faint);letter-spacing:1px}
+
+  /* ---------- telemetry ---------- */
+  .deck{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .bud{padding:12px 14px 10px;position:relative}
+  .bud .bud-head{display:flex;justify-content:space-between;align-items:flex-end;margin-bottom:9px}
+  .bud .bud-head strong{font-family:var(--crt);font-size:24px;font-weight:400;letter-spacing:2px;color:var(--ink)}
+  .bud .num{font-family:var(--crt);font-size:44px;line-height:.85;color:var(--cyan);text-shadow:0 0 10px rgba(57,197,187,.4)}
+  .bud .num small{font-size:16px;color:var(--ink-dim);margin-left:2px}
+  .leds{display:grid;grid-template-columns:repeat(10,1fr);gap:4px;padding:6px;background:#05080c;border:1px solid #000;
+        box-shadow:inset 0 0 8px rgba(0,0,0,.9),inset 0 0 0 1px #101820}
+  .leds i{display:block;height:26px;background:#0c131b;border:1px solid #05080c;box-shadow:inset 0 1px 0 rgba(255,255,255,.03)}
+  .leds i.c{background:linear-gradient(180deg,#5ff0e5,#279a92);border-color:#0c2f2c;box-shadow:0 0 6px rgba(57,197,187,.7),inset 0 1px 0 rgba(255,255,255,.35)}
+  .leds i.a{background:linear-gradient(180deg,#ffd479,#b87a10);border-color:#3a2a06;box-shadow:0 0 6px rgba(255,184,48,.65),inset 0 1px 0 rgba(255,255,255,.3)}
+  .leds i.p{background:linear-gradient(180deg,#ff7aa8,#b32756);border-color:#3d0c1e;box-shadow:0 0 6px rgba(255,64,129,.7),inset 0 1px 0 rgba(255,255,255,.3)}
+  .bud .scale{display:flex;justify-content:space-between;margin-top:6px;font-size:9px;color:var(--ink-faint)}
+  .bud .foot{display:flex;justify-content:space-between;margin-top:8px;font-size:10px;color:var(--ink-dim)}
+
+  /* ---------- acoustic selector ---------- */
+  .acoustic{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .pbtn{
+    position:relative;padding:14px 12px 12px;text-align:left;cursor:pointer;color:var(--ink);
+    font-family:var(--mono);font-size:12px;letter-spacing:1.2px;
+    background:linear-gradient(180deg,#1a2431,#121a24);
+    border:2px solid var(--edge-lo);
+    box-shadow:inset 1px 1px 0 var(--edge-hi),inset -1px -1px 0 #030507,0 2px 0 #000,0 3px 3px rgba(0,0,0,.6);
+    transition:background .08s linear;
+  }
+  .pbtn .cap{display:flex;align-items:center;gap:8px;font-family:var(--crt);font-size:19px;letter-spacing:2px}
+  .pbtn .sub{display:block;margin-top:4px;font-size:9px;color:var(--ink-faint);letter-spacing:1.2px}
+  .pbtn:hover{background:linear-gradient(180deg,#202c3b,#161f2a)}
+  .pbtn[aria-pressed="true"]{
+    background:linear-gradient(180deg,#0a1119,#0d1720);
+    box-shadow:inset 2px 2px 6px rgba(0,0,0,.9),inset -1px -1px 0 #1a2431,0 0 0 #000;
+    transform:translateY(1px);
+    color:var(--cyan);
+  }
+  .pbtn[aria-pressed="true"] .cap{color:var(--cyan);text-shadow:0 0 7px rgba(57,197,187,.5)}
+  .pbtn .led{position:absolute;top:10px;right:10px}
+
+  /* ---------- multipoint ---------- */
+  .mp{display:grid;grid-template-columns:190px 1fr;gap:14px;align-items:start}
+  .switch{
+    position:relative;display:block;width:78px;height:34px;cursor:pointer;
+    background:#05080c;border:2px solid var(--edge-lo);
+    box-shadow:inset 2px 2px 5px rgba(0,0,0,.9),inset -1px -1px 0 #1c2633;
+  }
+  .switch::before{
+    content:"OFF";position:absolute;top:10px;left:9px;font-size:9px;letter-spacing:1.2px;color:#2c394b;
+  }
+  .switch::after{
+    content:"ON";position:absolute;top:10px;right:9px;font-size:9px;letter-spacing:1.2px;color:#3a1424;
+  }
+  .switch input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+  .switch .lever{
+    position:absolute;top:2px;left:2px;width:36px;height:26px;z-index:1;
+    background:linear-gradient(180deg,#33455c,#1b2634);
+    border:1px solid #0a0f16;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 2px 3px rgba(0,0,0,.7);
+    transition:left .09s steps(3,end);
+  }
+  .switch .lever::after{content:"";position:absolute;inset:9px 12px;background:#0b1119;box-shadow:inset 0 0 4px #000}
+  .switch input:checked + .lever{left:36px;background:linear-gradient(180deg,#ff6f9c,#b32756)}
+  .switch input:focus-visible + .lever{outline:1px solid var(--cyan);outline-offset:2px}
+  .mp .state{font-family:var(--crt);font-size:21px;letter-spacing:1px}
+  .peers{list-style:none;margin:8px 0 0;padding:0;border-top:1px solid #0d131b}
+  .peers li{padding:6px 0;border-bottom:1px solid #0d131b;display:flex;flex-wrap:wrap;gap:2px 12px;justify-content:space-between;font-size:11px;color:var(--ink-dim)}
+  .peers li b{color:var(--ink);font-weight:400}
+
+  /* ---------- PEQ ---------- */
+  .curve-wrap{position:relative;padding:6px;margin-bottom:10px}
+  #curve{display:block;width:100%;height:150px}
+  .faders{display:grid;grid-template-columns:repeat(10,1fr);gap:6px;padding:8px 4px 2px}
+  .ch{display:flex;flex-direction:column;align-items:center;gap:5px}
+  .ch .gain{font-size:10px;color:var(--cyan);height:12px}
+  .fader{
+    position:relative;width:100%;height:148px;background:
+      linear-gradient(90deg,transparent 0 47%,#1b2532 47% 53%,transparent 53%),
+      linear-gradient(180deg,#0d131b,#070b10);
+    border:1px solid #000;box-shadow:inset 0 0 10px rgba(0,0,0,.9);
+    display:flex;justify-content:center;align-items:center;
+  }
+  .fader input[type=range]{
+    -webkit-appearance:none;appearance:none;background:transparent;
+    writing-mode:vertical-lr;direction:rtl;
+    width:26px;height:132px;margin:0;cursor:ns-resize;
+  }
+  .fader input[type=range]::-webkit-slider-runnable-track{width:6px;background:#161f2a;border:1px solid #000;box-shadow:inset 0 0 4px #000}
+  .fader input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;width:24px;height:13px;margin-left:-10px;
+    background:linear-gradient(180deg,#4a5f78,#232f3d);
+    border:1px solid #05080c;
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 2px 4px rgba(0,0,0,.8);
+  }
+  .fader input[type=range]::-moz-range-track{width:6px;background:#161f2a;border:1px solid #000}
+  .fader input[type=range]::-moz-range-thumb{width:24px;height:13px;background:linear-gradient(180deg,#4a5f78,#232f3d);border:1px solid #05080c}
+  .ch .freq{font-family:var(--crt);font-size:15px;color:var(--ink-dim);letter-spacing:.5px}
+  .ch .qcol{font-size:9px;color:var(--ink-faint)}
+  .peq-actions{display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .btn{
+    padding:8px 14px;cursor:pointer;color:var(--ink);font-family:var(--mono);font-size:11px;letter-spacing:1.4px;
+    background:linear-gradient(180deg,#1a2431,#121a24);border:2px solid var(--edge-lo);
+    box-shadow:inset 1px 1px 0 var(--edge-hi),inset -1px -1px 0 #030507,0 2px 0 #000;
+  }
+  .btn:hover{background:linear-gradient(180deg,#202c3b,#161f2a)}
+  .btn:active{transform:translateY(1px);box-shadow:inset 2px 2px 5px rgba(0,0,0,.9),0 0 0 #000}
+  .btn.pri{color:#04201f;background:linear-gradient(180deg,#54e6da,#25968e);border-color:#0a2b29;box-shadow:inset 1px 1px 0 rgba(255,255,255,.5),0 2px 0 #04201f}
+  .btn.pri:hover{background:linear-gradient(180deg,#6bf4e8,#2aa8a0)}
+  .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+  .hint{font-size:10px;color:var(--ink-faint);letter-spacing:.4px}
+
+  /* ---------- terminal ---------- */
+  .term{padding:0}
+  .term summary{
+    list-style:none;cursor:pointer;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;
+    font-family:var(--crt);font-size:18px;letter-spacing:1.5px;color:var(--ink);
+  }
+  .term summary::-webkit-details-marker{display:none}
+  .term summary .car{color:var(--cyan);font-family:var(--mono);font-size:11px}
+  .term[open] summary{border-bottom:1px solid #0d131b}
+  .term-body{padding:12px 14px}
+  #log{
+    height:190px;overflow:auto;padding:8px;font-size:11px;line-height:1.55;
+    background:#04070a;border:2px solid var(--edge-lo);
+    box-shadow:inset 2px 2px 8px rgba(0,0,0,.9);
+  }
+  #log .ln{white-space:pre-wrap;word-break:break-all}
+  #log .t{color:var(--ink-faint)}
+  #log .tx{color:var(--pink)}
+  #log .rx{color:var(--cyan)}
+  #log .sys{color:var(--ink-dim)}
+  .inject{display:grid;grid-template-columns:90px 90px 1fr auto;gap:8px;margin-top:10px;align-items:end}
+  .inject label{display:flex;flex-direction:column;gap:4px;font-size:9px;letter-spacing:1.2px;color:var(--ink-faint)}
+  input[type=text],input[type=number]{
+    font-family:var(--mono);font-size:12px;color:var(--ink);background:#05080c;
+    border:2px solid var(--edge-lo);box-shadow:inset 2px 2px 6px rgba(0,0,0,.9);
+    padding:7px 8px;width:100%;outline:none;
+  }
+  input[type=text]:focus,input[type=number]:focus{border-color:#1d4a48;box-shadow:inset 2px 2px 6px rgba(0,0,0,.9),0 0 0 1px rgba(57,197,187,.35)}
+  .offline-note{display:none;padding:10px 14px;border-top:1px solid #0d131b;font-size:11px;color:var(--pink);letter-spacing:.6px}
+  body.offline .offline-note{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  body.offline .leds i{background:#0c131b!important;box-shadow:none!important}
+  body.offline .num{color:var(--ink-faint);text-shadow:none}
+  .retry{
+    background:transparent;border:2px solid #3d0c1e;color:var(--pink);padding:4px 10px;
+    font-family:var(--mono);font-size:10px;letter-spacing:1.4px;cursor:pointer;
+  }
+  .retry:hover{background:rgba(255,64,129,.12)}
+  .grid-2{display:grid;grid-template-columns:1.35fr 1fr;gap:12px;align-items:start}
+  @media(max-width:900px){
+    .grid-2,.deck{grid-template-columns:1fr}
+    .head{flex-direction:column}
+    .head .brand{min-width:0;border-right:0;border-bottom:2px solid var(--edge-lo)}
+    .head .stat{grid-template-columns:repeat(2,1fr)}
+    .inject{grid-template-columns:1fr 1fr}
+  }
+</style>
 </head>
 <body>
-<div class="app">
-  <aside class="rail">
+<div class="rack">
+
+  <!-- ================= HEADER ================= -->
+  <header class="head bevel">
     <div class="brand">
-      <svg class="mark" viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M4 13a8 8 0 0 1 16 0" fill="none" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M7.5 16.5v-3a4.5 4.5 0 0 1 9 0v3" fill="none" stroke="currentColor" stroke-width="1.6"/>
-        <path d="M7.5 14h1.8v6H7.5zM14.7 14h1.8v6h-1.8z" fill="currentColor"/>
-      </svg>
-      <div class="brand-text">
-        <span class="brand-name">Mirage</span>
-        <span class="brand-sub">Control panel</span>
-      </div>
+      <h1>MOONDROP // MIRAGE</h1>
+      <p>HATSUNE MIKU EDITION · MD-TWS-063 · GAIA V3</p>
     </div>
-
-    <nav class="rail-nav" aria-label="Sections">
-      <a href="#status" data-view="status">Status</a>
-      <a href="#equalizer" data-view="equalizer">Equalizer</a>
-      <a href="#advanced" data-view="advanced">Advanced</a>
-      <a href="#bridge" data-view="bridge">Bridge</a>
-    </nav>
-
-    <div class="rail-foot">
-      <div class="conn">
-        <span class="dot" id="dot"></span>
-        <span id="railStatus">Connecting</span>
-      </div>
-      <span class="rail-device" id="railDevice">—</span>
-      <span class="rail-note" id="railNote"></span>
-    </div>
-  </aside>
-
-  <main class="main">
-    <header class="bar">
+    <div class="stat">
       <div>
-        <h1>MOONDROP MIRAGE</h1>
-        <p class="bar-sub" id="barSub">Hatsune Miku edition</p>
+        <span class="k">LINK</span>
+        <span class="v" id="linkState"><i class="led" id="linkLed"></i><span id="linkText">OFFLINE</span></span>
       </div>
-      <div class="bar-actions">
-        <button class="btn" id="refreshAll">Refresh</button>
-        <button class="btn btn-primary" id="connectBtn">Connect</button>
-      </div>
-    </header>
+      <div><span class="k">FIRMWARE</span><span class="v" id="fw">—</span></div>
+      <div><span class="k">S/N L</span><span class="v" id="snl">—</span></div>
+      <div><span class="k">S/N R</span><span class="v" id="snr">—</span></div>
+    </div>
+  </header>
 
-    <!-- STATUS -->
-    <section class="view view-status" id="view-status" data-view="status">
-      <div class="panel battery-panel span-7">
-        <div class="panel-head">
-          <h2>Battery</h2>
-          <span class="meta" id="batteryMeta">not read</span>
-        </div>
-        <div class="battery" id="battery">
-          <div class="cell">
-            <span class="cell-label">Left</span>
-            <span class="cell-value" id="battL">—</span>
-            <span class="cell-bar"><i id="battLBar"></i></span>
-          </div>
-          <div class="cell">
-            <span class="cell-label">Right</span>
-            <span class="cell-value" id="battR">—</span>
-            <span class="cell-bar"><i id="battRBar"></i></span>
-          </div>
-          <div class="cell" id="caseCell" hidden>
-            <span class="cell-label">Case</span>
-            <span class="cell-value" id="battC">—</span>
-            <span class="cell-bar"><i id="battCBar"></i></span>
-          </div>
-        </div>
+  <div class="offline-note bevel">
+    <span>BRIDGE UNREACHABLE — LOCAL DAEMON http://127.0.0.1:8765</span>
+    <button class="retry" id="retryBtn">RETRY POLL</button>
+  </div>
+
+  <!-- ================= TELEMETRY ================= -->
+  <section class="deck">
+    <div class="bud bevel">
+      <div class="bud-head">
+        <strong>LEFT / L</strong>
+        <span class="num" id="leftNum">--<small>%</small></span>
+      </div>
+      <div class="leds" id="leftLeds"></div>
+      <div class="scale"><span>0</span><span>50</span><span>100</span></div>
+      <div class="foot"><span>CH-A TELEMETRY</span><span id="leftState">NO DATA</span></div>
+    </div>
+    <div class="bud bevel">
+      <div class="bud-head">
+        <strong>RIGHT / R</strong>
+        <span class="num" id="rightNum">--<small>%</small></span>
+      </div>
+      <div class="leds" id="rightLeds"></div>
+      <div class="scale"><span>0</span><span>50</span><span>100</span></div>
+      <div class="foot"><span>CH-B TELEMETRY</span><span id="rightState">NO DATA</span></div>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <!-- ================= ACOUSTIC ================= -->
+    <section class="sect bevel">
+      <div class="sect-head">
+        <h2>ACOUSTIC <span>SELECTOR</span></h2>
+        <span class="meta" id="ancMeta">MODE UNKNOWN</span>
+      </div>
+      <div class="acoustic" id="ancButtons">
+        <button class="pbtn" data-mode="anc" aria-pressed="false">
+          <i class="led"></i>
+          <span class="cap">ANC ON</span>
+          <span class="sub">ADAPTIVE · FEAT 32 / CMD 4</span>
+        </button>
+        <button class="pbtn" data-mode="normal" aria-pressed="false">
+          <i class="led"></i>
+          <span class="cap">NORMAL</span>
+          <span class="sub">PASSIVE · MODE 00</span>
+        </button>
+        <button class="pbtn" data-mode="ambient" aria-pressed="false">
+          <i class="led"></i>
+          <span class="cap">TRANSPARENT</span>
+          <span class="sub">PASSTHROUGH · MODE 02</span>
+        </button>
       </div>
 
-      <div class="panel span-5">
-        <div class="panel-head">
-          <h2>Noise control</h2>
-          <span class="meta" id="ancMeta">—</span>
-        </div>
-        <div class="segmented" id="ancModes" role="radiogroup" aria-label="Noise control"></div>
-        <p class="panel-note">Adaptive ANC adjusts to the room. Transparency passes outside sound through.</p>
+      <!-- ================= MULTIPOINT ================= -->
+      <div class="sect-head" style="margin-top:16px">
+        <h2>MULTIPOINT <span>F20</span></h2>
+        <span class="meta">DUAL-DEVICE LINK</span>
       </div>
-
-      <div class="panel span-7">
-        <div class="panel-head">
-          <h2>Volume</h2>
-          <span class="meta">A2DP absolute volume</span>
-        </div>
-        <div class="volume-row">
-          <button class="icon-btn" id="muteBtn" aria-label="Mute" aria-pressed="false">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z" fill="currentColor"/><path id="muteWaves" d="M15.5 9a4 4 0 0 1 0 6" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
-          </button>
-          <input type="range" id="volumeRange" min="0" max="100" step="1" value="0" aria-label="Volume">
-          <span class="readout" id="volumeValue">—</span>
-        </div>
-      </div>
-
-      <div class="panel span-5">
-        <div class="panel-head"><h2>Device</h2></div>
-        <dl class="facts">
-          <div><dt>Firmware</dt><dd id="fw">—</dd></div>
-          <div><dt>Serial left</dt><dd id="snl">—</dd></div>
-          <div><dt>Serial right</dt><dd id="snr">—</dd></div>
-          <div><dt>Paired to</dt><dd id="peers">—</dd></div>
-        </dl>
-        <div class="toggle-row">
-          <label class="switch">
+      <div class="mp">
+        <div>
+          <label class="switch" title="Multipoint enable">
             <input type="checkbox" id="mpToggle">
-            <span class="track" aria-hidden="true"></span>
+            <span class="lever"></span>
           </label>
-          <div class="toggle-text">
-            <span class="row-label">Multipoint</span>
-            <span class="row-note">Keep two sources connected at once</span>
-          </div>
+          <div class="state" id="mpState">DISABLED</div>
         </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Activity</h2>
-          <button class="link-btn" id="clearLog">Clear</button>
-        </div>
-        <ul class="log" id="log"></ul>
-      </div>
-    </section>
-
-    <!-- EQUALIZER -->
-    <section class="view" id="view-equalizer" data-view="equalizer" hidden>
-      <div class="panel eq-panel">
-        <div class="panel-head">
-          <h2>Parametric EQ</h2>
-          <div class="segmented segmented-sm" id="eqPresets" role="radiogroup" aria-label="EQ preset"></div>
-        </div>
-        <div class="plot-wrap">
-          <svg id="eqChart" viewBox="0 0 900 300" preserveAspectRatio="none" aria-label="EQ response"></svg>
-        </div>
-        <div class="plot-foot">
-          <span id="eqPregain">pregain 0.0 dB</span>
-          <span id="eqActive">no curve read</span>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Bands</h2>
-          <span class="meta">10 bands · 20 Hz to 20 kHz</span>
-        </div>
-        <div class="bands-head" aria-hidden="true">
-          <span>#</span><span>Frequency</span><span>Type</span><span>Gain</span><span>Q</span>
-        </div>
-        <div class="bands" id="bands"></div>
-        <div class="actions">
-          <button class="btn btn-primary" id="eqApply">Apply to earbuds</button>
-          <button class="btn" id="eqRead">Read from earbuds</button>
-          <button class="btn" id="eqFlat">Flatten</button>
-          <span class="status-text" id="eqStatus"></span>
-        </div>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Saved curves</h2>
-          <span class="meta">stored in this browser</span>
-        </div>
-        <div class="slots" id="slots"></div>
-        <div class="actions">
-          <input class="text-input" id="slotName" placeholder="Curve name" maxlength="40">
-          <button class="btn" id="slotSave">Save current</button>
-          <button class="btn" id="eqExport">Export JSON</button>
-          <button class="btn" id="eqImport">Import JSON</button>
+        <div>
+          <span class="tiny">PEER DEVICES</span>
+          <ul class="peers" id="peers"><li><span>NO PEER REPORTED</span></li></ul>
         </div>
       </div>
     </section>
 
-    <!-- ADVANCED -->
-    <section class="view" id="view-advanced" data-view="advanced" hidden>
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Raw Gaia command</h2>
-          <span class="meta">feature 0–127 · command 0–127</span>
-        </div>
-        <form class="raw-row" id="rawForm">
-          <label>Feature <input class="text-input" type="number" id="rawFeat" min="0" max="127" value="13"></label>
-          <label>Command <input class="text-input" type="number" id="rawCmd" min="0" max="127" value="1"></label>
-          <label class="grow">Payload hex <input class="text-input" type="text" id="rawPayload" value="01 02" spellcheck="false"></label>
-          <button class="btn btn-primary" type="submit">Send</button>
-        </form>
-        <pre class="output" id="rawOut" hidden></pre>
-        <p class="panel-note">Unsupported commands can stop the firmware from answering. The bridge rebuilds the link, then retries once.</p>
+    <!-- ================= PEQ ================= -->
+    <section class="sect bevel">
+      <div class="sect-head">
+        <h2>10-BAND <span>PEQ</span></h2>
+        <span class="meta" id="peqMeta">FEAT 05 / CMD 06</span>
       </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2>Protocol</h2></div>
-        <dl class="facts facts-wide">
-          <div><dt>Transport</dt><dd>Bluetooth Classic RFCOMM, SPP service 1101</dd></div>
-          <div><dt>Framing</dt><dd class="mono">FF · ver · flags · len · vendor U16BE · cmd U16BE · payload</dd></div>
-          <div><dt>Handshake</dt><dd class="mono">FF 01 00 00 00 0A 03 00</dd></div>
-          <div><dt>EQ bands</dt><dd class="mono">freq u16 · Q×4096 u16 · type u8 · gain×60 i16</dd></div>
-        </dl>
+      <div class="curve-wrap bevel-in">
+        <svg id="curve" viewBox="0 0 640 150" preserveAspectRatio="none" aria-label="PEQ response"></svg>
       </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2>Power</h2></div>
-        <div class="actions">
-          <button class="btn btn-danger" id="powerBtn">Power off earbuds</button>
-          <span class="meta">unverified command · no acknowledgement</span>
-        </div>
+      <div class="faders" id="faders"></div>
+      <div class="peq-actions">
+        <button class="btn pri" id="peqSend">TRANSMIT PEQ</button>
+        <button class="btn" id="peqFlat">FLATTEN</button>
+        <span class="hint" id="peqStatus">Q 0.70 · PREGAIN AUTO</span>
       </div>
     </section>
+  </div>
 
-    <!-- BRIDGE -->
-    <section class="view" id="view-bridge" data-view="bridge" hidden>
-      <div class="panel">
-        <div class="panel-head">
-          <h2>Bridge address</h2>
-          <span class="meta" id="bridgeState">checking</span>
-        </div>
-        <div class="raw-row">
-          <label class="grow">URL <input class="text-input" id="bridgeUrl" spellcheck="false" value="http://127.0.0.1:8765"></label>
-          <button class="btn" id="bridgeSave">Save and retry</button>
-        </div>
-        <p class="panel-note">This page is static. A small Python bridge on your PC owns the Bluetooth socket. Keep it running in the background while this tab is open.</p>
+  <!-- ================= TERMINAL ================= -->
+  <details class="term bevel" id="term" open>
+    <summary>
+      <span>DIAGNOSTIC TERMINAL</span>
+      <span class="car">▼ CLICK TO COLLAPSE</span>
+    </summary>
+    <div class="term-body">
+      <div id="log"></div>
+      <div class="inject">
+        <label>FEATURE
+          <input type="number" id="fFeature" min="0" max="127" value="5">
+        </label>
+        <label>CMD
+          <input type="number" id="fCmd" min="0" max="127" value="5">
+        </label>
+        <label>HEX PAYLOAD
+          <input type="text" id="fPayload" value="00 09" spellcheck="false">
+        </label>
+        <button class="btn" id="injectBtn">INJECT</button>
       </div>
+    </div>
+  </details>
 
-      <div class="panel">
-        <div class="panel-head"><h2>Run the bridge</h2></div>
-        <ol class="steps">
-          <li>Download the repository and keep the <code>bridge</code> and <code>docs</code> folders together.</li>
-          <li>Pair the earbuds with the PC once, in Windows Bluetooth settings.</li>
-          <li>Double-click <code>run.bat</code>, or run <code>python bridge/server.py</code>.</li>
-        </ol>
-      </div>
-
-      <div class="panel">
-        <div class="panel-head"><h2>Keyboard</h2></div>
-        <dl class="facts">
-          <div><dt class="mono">1 2 3</dt><dd>Off, transparency, adaptive ANC</dd></div>
-          <div><dt class="mono">↑ ↓</dt><dd>Volume by 2 percent</dd></div>
-          <div><dt class="mono">M</dt><dd>Mute</dd></div>
-          <div><dt class="mono">R</dt><dd>Refresh all values</dd></div>
-        </dl>
-      </div>
-    </section>
-  </main>
 </div>
 
-<div class="toast" id="toast" hidden></div>
-<script src="app.js"></script>
+<script>
+(() => {
+  'use strict';
+  const BASE = 'http://127.0.0.1:8765';
+  const POLL_MS = 2000;
+  const BANDS = [
+    { hz: 31, q: 0.7 }, { hz: 62, q: 0.7 }, { hz: 125, q: 0.7 }, { hz: 250, q: 0.7 },
+    { hz: 500, q: 0.7 }, { hz: 1000, q: 0.7 }, { hz: 2000, q: 0.7 }, { hz: 4000, q: 0.7 },
+    { hz: 8000, q: 0.7 }, { hz: 16000, q: 0.7 }
+  ];
+  const state = {
+    online: false, active: null, gains: BANDS.map(() => 0),
+    timer: null, inFlight: false, lastSig: ''
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const hex = (n, w = 2) => n.toString(16).toUpperCase().padStart(w, '0');
+
+  /* ---------------- terminal ---------------- */
+  const logEl = $('log');
+  function log(kind, text) {
+    const now = new Date();
+    const ts = [now.getHours(), now.getMinutes(), now.getSeconds()]
+      .map((n) => String(n).padStart(2, '0')).join(':');
+    const line = document.createElement('div');
+    line.className = 'ln';
+    line.innerHTML = `<span class="t">[${ts}]</span> <span class="${kind}">${text.replace(/[<>&]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;' }[c]))}</span>`;
+    logEl.appendChild(line);
+    while (logEl.childElementCount > 220) logEl.removeChild(logEl.firstChild);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  /* ---------------- api ---------------- */
+  async function req(path, body) {
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), 1600);
+    try {
+      const res = await fetch(BASE + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: ctl.signal,
+        cache: 'no-store'
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return await res.json().catch(() => ({}));
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /* ---------------- render ---------------- */
+  function setOnline(on) {
+    state.online = on;
+    document.body.classList.toggle('offline', !on);
+    const link = $('linkState');
+    const led = $('linkLed');
+    if (on) {
+      link.className = 'v ok';
+      led.className = 'led on';
+      $('linkText').textContent = 'LINKED [RFCOMM CH:01]';
+    } else {
+      link.className = 'v bad';
+      led.className = 'led err';
+      $('linkText').textContent = 'OFFLINE';
+    }
+  }
+
+  function renderLeds(container, level) {
+    const color = level > 40 ? 'c' : level > 20 ? 'a' : 'p';
+    [...container.children].forEach((el, i) => {
+      el.className = (level >= (i + 1) * 10) ? color : '';
+    });
+  }
+
+  function renderTelemetry(data) {
+    const l = Number(data.left_battery);
+    const r = Number(data.right_battery);
+    const ok = Number.isFinite(l) && Number.isFinite(r);
+
+    $('leftNum').innerHTML = ok ? `${clamp(l, 0, 100)}<small>%</small>` : '--<small>%</small>';
+    $('rightNum').innerHTML = ok ? `${clamp(r, 0, 100)}<small>%</small>` : '--<small>%</small>';
+    renderLeds($('leftLeds'), ok ? l : 0);
+    renderLeds($('rightLeds'), ok ? r : 0);
+    $('leftState').textContent = ok ? (l <= 20 ? 'CRITICAL' : l <= 40 ? 'LOW' : 'NOMINAL') : 'NO DATA';
+    $('rightState').textContent = ok ? (r <= 20 ? 'CRITICAL' : r <= 40 ? 'LOW' : 'NOMINAL') : 'NO DATA';
+
+    $('fw').textContent = data.fw || '—';
+    $('snl').textContent = data.sn_l || '—';
+    $('snr').textContent = data.sn_r || '—';
+  }
+
+  function renderMultipoint(data) {
+    const enabled = !!data.multipoint;
+    $('mpToggle').checked = enabled;
+    $('mpState').textContent = enabled ? 'ENABLED' : 'DISABLED';
+    $('mpState').style.color = enabled ? 'var(--cyan)' : 'var(--ink-faint)';
+
+    const peers = Array.isArray(data.peer_devices) ? data.peer_devices : [];
+    const list = $('peers');
+    list.innerHTML = '';
+    if (!peers.length) {
+      const li = document.createElement('li');
+      li.innerHTML = '<span>NO PEER REPORTED</span>';
+      list.appendChild(li);
+      return;
+    }
+    peers.forEach((p) => {
+      const li = document.createElement('li');
+      const name = typeof p === 'string' ? p : (p.name || p.mac || 'UNKNOWN');
+      const mac = typeof p === 'string' ? '' : (p.mac || '');
+      li.innerHTML = `<b>${String(name).replace(/[<>&]/g, '')}</b><span>${String(mac)}</span>`;
+      list.appendChild(li);
+    });
+  }
+
+  function markActive(mode) {
+    state.active = mode;
+    [...$('ancButtons').children].forEach((btn) => {
+      btn.setAttribute('aria-pressed', String(btn.dataset.mode === mode));
+      btn.querySelector('.led').className = 'led' + (btn.dataset.mode === mode ? ' on' : '');
+    });
+    const label = { anc: 'ANC ON', normal: 'NORMAL', ambient: 'TRANSPARENT' }[mode] || 'MODE UNKNOWN';
+    $('ancMeta').textContent = label;
+  }
+
+  /* ---------------- curve ---------------- */
+  function curvePath(gains) {
+    const W = 640, H = 150, pad = 6;
+    const fMin = 20, fMax = 20000, dbMax = 12;
+    const x = (hz) => pad + (Math.log10(hz / fMin) / Math.log10(fMax / fMin)) * (W - pad * 2);
+    const y = (db) => pad + ((dbMax - db) / (2 * dbMax)) * (H - pad * 2);
+    let pts = [];
+    for (let i = 0; i <= 160; i++) {
+      const hz = fMin * Math.pow(fMax / fMin, i / 160);
+      let db = 0;
+      BANDS.forEach((b, idx) => {
+        const g = gains[idx];
+        if (!g) return;
+        const oct = Math.log2(hz / b.hz);
+        db += g * Math.exp(-(oct * oct) / 0.72);
+      });
+      pts.push(`${x(hz).toFixed(1)},${y(clamp(db, -dbMax, dbMax)).toFixed(1)}`);
+    }
+    return { line: `M ${pts.join(' L ')}`, x, y };
+  }
+
+  function drawCurve() {
+    const svg = $('curve');
+    const { line, x, y } = curvePath(state.gains);
+    const grid = [];
+    for (let db = -12; db <= 12; db += 6) {
+      grid.push(`<line x1="0" x2="640" y1="${y(db)}" y2="${y(db)}" stroke="${db === 0 ? '#223041' : '#131c26'}" stroke-width="1"/>`);
+    }
+    [31, 125, 1000, 8000, 16000].forEach((hz) => {
+      grid.push(`<line x1="${x(hz).toFixed(0)}" x2="${x(hz).toFixed(0)}" y1="0" y2="150" stroke="#101820"/>`);
+    });
+    const nodes = BANDS.map((b, i) =>
+      `<circle cx="${x(b.hz).toFixed(1)}" cy="${y(clamp(state.gains[i], -12, 12)).toFixed(1)}" r="2.6" fill="#39c5bb"/>`).join('');
+    svg.innerHTML = grid.join('') +
+      `<path d="${line} L 634,144 L 6,144 Z" fill="rgba(57,197,187,.08)"/>` +
+      `<path d="${line}" fill="none" stroke="#39c5bb" stroke-width="1.6"/>` + nodes;
+  }
+
+  function buildFaders() {
+    const wrap = $('faders');
+    wrap.innerHTML = '';
+    BANDS.forEach((band, i) => {
+      const ch = document.createElement('div');
+      ch.className = 'ch';
+      ch.innerHTML = `
+        <span class="gain" id="g${i}">0.0</span>
+        <label class="fader" title="${band.hz} Hz">
+          <input type="range" min="-12" max="12" step="0.5" value="0" data-i="${i}" aria-label="${band.hz} Hz gain">
+        </label>
+        <span class="freq">${band.hz >= 1000 ? (band.hz / 1000) + 'k' : band.hz}</span>
+        <span class="qcol">Q${band.q.toFixed(2)}</span>`;
+      wrap.appendChild(ch);
+    });
+    wrap.querySelectorAll('input').forEach((input) => {
+      input.addEventListener('input', () => {
+        const i = Number(input.dataset.i);
+        state.gains[i] = Number(input.value);
+        $('g' + i).textContent = state.gains[i].toFixed(1);
+        drawCurve();
+      });
+    });
+  }
+
+  /* ---------------- PEQ payload ---------------- */
+  function peqPayload() {
+    const peak = Math.max(0, ...state.gains);
+    const pregain = -(peak + 0.2);
+    const i16 = (v) => {
+      let n = Math.round(v * 60);
+      n = clamp(n, -32768, 32767);
+      if (n < 0) n += 65536;
+      return [hex(n >> 8), hex(n & 0xFF)];
+    };
+    const bytes = ['00', '09'];
+    bytes.push(...i16(pregain));
+    BANDS.forEach((band, i) => {
+      bytes.push(hex((band.hz >> 8) & 0xFF), hex(band.hz & 0xFF));
+      const q = Math.round(band.q * 4096);
+      bytes.push(hex((q >> 8) & 0xFF), hex(q & 0xFF));
+      bytes.push('00');
+      bytes.push(...i16(state.gains[i]));
+    });
+    return bytes.join(' ');
+  }
+
+  /* ---------------- actions ---------------- */
+  async function sendAnc(mode) {
+    markActive(mode);
+    log('tx', `POST /anc {"mode":"${mode}"}`);
+    try {
+      const res = await req('/anc', { mode });
+      log('rx', `ACK /anc ${JSON.stringify(res || {})}`);
+    } catch (e) {
+      log('sys', `ERR /anc ${e.message}`);
+      poll();
+    }
+  }
+
+  async function toggleMultipoint(enabled) {
+    log('tx', `POST /multipoint {"enabled":${enabled}}`);
+    try {
+      const res = await req('/multipoint', { enabled });
+      log('rx', `ACK /multipoint ${JSON.stringify(res || {})}`);
+      poll();
+    } catch (e) {
+      log('sys', `ERR /multipoint ${e.message}`);
+      $('mpToggle').checked = !enabled;
+    }
+  }
+
+  async function inject(feature, cmd, payload) {
+    const clean = String(payload || '').trim().replace(/0x/gi, '');
+    if (!/^([0-9a-fA-F]{2}\s*)*$/.test(clean)) {
+      log('sys', 'ERR payload must be hex bytes');
+      return null;
+    }
+    const body = { feature: Number(feature), cmd: Number(cmd), payload: clean };
+    log('tx', `RAW F${body.feature} C${body.cmd} [${clean.toUpperCase() || '∅'}]`);
+    try {
+      const res = await req('/raw_command', body);
+      log('rx', `RAW ${JSON.stringify(res)}`);
+      return res;
+    } catch (e) {
+      log('sys', `ERR /raw_command ${e.message}`);
+      return null;
+    }
+  }
+
+  async function transmitPeq() {
+    const payload = peqPayload();
+    $('peqStatus').textContent = 'TRANSMITTING…';
+    const res = await inject(5, 6, payload);
+    $('peqStatus').textContent = res ? 'PEQ SENT · Q0.70 · PREGAIN AUTO' : 'PEQ SEND FAILED';
+    setTimeout(() => { $('peqStatus').textContent = 'Q 0.70 · PREGAIN AUTO'; }, 3500);
+  }
+
+  /* ---------------- polling ---------------- */
+  async function poll() {
+    if (state.inFlight) return;
+    state.inFlight = true;
+    try {
+      const data = await req('/status');
+      if (!data || typeof data !== 'object') throw new Error('bad payload');
+      if (!state.online) log('sys', 'LINK UP · POLLING /status @2s');
+      setOnline(true);
+      renderTelemetry(data);
+      renderMultipoint(data);
+      const mode = data.anc_mode || data.mode;
+      if (mode && ['anc', 'normal', 'ambient'].includes(mode) && mode !== state.active) markActive(mode);
+      const sig = JSON.stringify([data.left_battery, data.right_battery, data.fw, data.multipoint, mode]);
+      if (sig !== state.lastSig) {
+        log('rx', `STATUS ${sig}`);
+        state.lastSig = sig;
+      }
+    } catch (e) {
+      if (state.online) log('sys', `LINK LOST · ${e.message}`);
+      setOnline(false);
+      state.lastSig = '';
+    } finally {
+      state.inFlight = false;
+      clearTimeout(state.timer);
+      state.timer = setTimeout(poll, POLL_MS);
+    }
+  }
+
+  /* ---------------- wire up ---------------- */
+  ['leftLeds', 'rightLeds'].forEach((id) => {
+    const box = $(id);
+    for (let i = 0; i < 10; i++) box.appendChild(document.createElement('i'));
+  });
+
+  $('ancButtons').addEventListener('click', (ev) => {
+    const btn = ev.target.closest('.pbtn');
+    if (btn) sendAnc(btn.dataset.mode);
+  });
+
+  $('mpToggle').addEventListener('change', (ev) => toggleMultipoint(ev.target.checked));
+
+  $('peqSend').addEventListener('click', transmitPeq);
+  $('peqFlat').addEventListener('click', () => {
+    state.gains = BANDS.map(() => 0);
+    document.querySelectorAll('#faders input').forEach((input) => { input.value = 0; });
+    BANDS.forEach((_, i) => { $('g' + i).textContent = '0.0'; });
+    drawCurve();
+    log('sys', 'PEQ FLATTENED LOCALLY');
+  });
+
+  $('injectBtn').addEventListener('click', () => {
+    inject($('fFeature').value, $('fCmd').value, $('fPayload').value);
+  });
+  $('retryBtn').addEventListener('click', () => {
+    log('sys', 'MANUAL RETRY');
+    poll();
+  });
+  $('term').addEventListener('toggle', () => {
+    const car = $('term').querySelector('.car');
+    car.textContent = $('term').open ? '▼ CLICK TO COLLAPSE' : '▶ CLICK TO EXPAND';
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (/INPUT|TEXTAREA/.test(ev.target.tagName)) return;
+    if (ev.key === '1') sendAnc('anc');
+    if (ev.key === '2') sendAnc('normal');
+    if (ev.key === '3') sendAnc('ambient');
+  });
+
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.getRegistrations()
+      .then((regs) => regs.forEach((reg) => reg.unregister()))
+      .catch(() => {});
+  }
+
+  buildFaders();
+  drawCurve();
+  log('sys', 'MIRAGE CONTROL · GAIA V3 · RFCOMM SPP · BRIDGE 127.0.0.1:8765');
+  poll();
+})();
+</script>
 </body>
 </html>
-
 
 

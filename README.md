@@ -17,13 +17,13 @@ docs/ (static UI, GitHub Pages)  ──HTTP/SSE──  bridge/ (localhost:8765) 
 
 ## Use
 
-Hosted UI: `https://ryosen0.github.io/moondrop-mirage-web/` (after Pages is enabled)
-
 1. Pair the earbuds with the PC once.
-2. Download this repository, keep `bridge/` and `docs/` side by side.
-3. Run `run.bat` or `python bridge/server.py`.
-4. Open the hosted page, or `http://127.0.0.1:8765/`. The page auto-connects to the bridge; if the
-   port is not 8765, set the bridge URL under **Bridge**.
+2. Run `run.bat` or `python bridge/server.py`.
+3. Open `http://127.0.0.1:8765/`. The page auto-connects to the bridge; if the port is not 8765,
+   set the bridge URL under **Bridge**.
+
+`docs/` is a plain static site, so it also works from any other host. The repository is Pages-ready:
+make it public (or use a plan that allows Pages on private repos) and set Pages to `main` /docs.
 
 Python 3.9+, standard library only. No `pip install`.
 
@@ -81,4 +81,5 @@ Unofficial, not affiliated with MOONDROP. Protocol facts cross-checked against
 code is MIT.
 
 EQ writes persist on the earbuds; the Reference preset restores stock tuning.
+
 

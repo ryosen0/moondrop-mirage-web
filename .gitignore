@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .shots/
 .DS_Store
+gemini-code-*.html

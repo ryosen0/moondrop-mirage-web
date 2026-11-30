@@ -110,6 +110,23 @@ class App:
             self.ensure_link()
             return fn(*args, **kwargs)
 
+    def watchdog(self, interval=8.0):
+        """Keep trying to reach the earbuds when they power on after the bridge starts."""
+        last_error = None
+        while True:
+            time.sleep(interval)
+            if self.session.state.get("connected") and self.session._alive:
+                last_error = None
+                continue
+            try:
+                self.ensure_link()
+                last_error = None
+            except Exception as exc:
+                message = str(exc)
+                if message != last_error:
+                    self.log_line(f"waiting for earbuds ({message})")
+                    last_error = message
+
 
 def parse_hex(text):
     return bytes.fromhex((text or "").replace(" ", "").replace("0x", ""))
@@ -299,6 +316,7 @@ def make_server(port=8765):
     app = App()
     server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     server.daemon_threads = True
+    threading.Thread(target=app.watchdog, daemon=True).start()
     return app, server, f"http://127.0.0.1:{port}/"
 
 
@@ -323,6 +341,7 @@ def main():
 
 if __name__ == "__main__":
     main()
+
 
 
 

@@ -3,3 +3,5 @@ __pycache__/
 .shots/
 .DS_Store
 gemini-code-*.html
+.shots/
+.check/

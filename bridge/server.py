@@ -15,7 +15,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import gaia
-import pvolume
+import volume
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 WEB = os.path.join(os.path.dirname(ROOT), "docs")
@@ -31,7 +31,7 @@ class App:
         self.lock = threading.Lock()
         self.log = []
         self._connect_lock = threading.Lock()
-        self.volume = pvolume.EndpointVolume()
+        self.volume = volume.EndpointVolume()
         self.volume_error = None
 
     # ---- plumbing
@@ -180,6 +180,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/anc":
                 app.call(app.session.set_anc, int(body["mode"]))
                 return self._json(app.state())
+            if path == "/api/multipoint":
+                app.call(app.session.set_multipoint, bool(body["enabled"]))
+                return self._json(app.state())
             if path == "/api/refresh":
                 app.call(app.session.refresh_all)
                 return self._json(app.state())
@@ -255,28 +258,36 @@ class Handler(BaseHTTPRequestHandler):
             app.unsubscribe(q)
 
 
-def main():
+def make_server(port=8765):
+    """Create the app and an HTTP server bound to loopback. Returns (app, server, url)."""
     global app
+    app = App()
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    server.daemon_threads = True
+    return app, server, f"http://127.0.0.1:{port}/"
+
+
+def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-open", action="store_true")
     args = ap.parse_args()
 
-    app = App()
-    url = f"http://127.0.0.1:{args.port}/"
-    server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    inst, server, url = make_server(args.port)
     print(f"Mirage bridge -> {url}")
     print(f"serving UI from {WEB}")
 
-    threading.Thread(target=lambda: (time.sleep(0.3), app.ensure_link()), daemon=True).start()
+    threading.Thread(target=lambda: (time.sleep(0.3), inst.ensure_link()), daemon=True).start()
     if not args.no_open:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:
-        app.session.disconnect()
+        inst.session.disconnect()
 
 
 if __name__ == "__main__":
     main()
+
+
 

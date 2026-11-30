@@ -1,4 +1,4 @@
-"""MOONDROP MIRAGE control over Bluetooth Classic RFCOMM SPP — Gaia V3 (Windows, stdlib only).
+"""MOONDROP MIRAGE control over Bluetooth Classic RFCOMM SPP — Gaia V3.
 
 Protocol facts reverse-engineered in MoondropMirageHarmony's PROTOCOL.md (MIT) and
 verified live against firmware 3.5.2.
@@ -7,15 +7,12 @@ Transport frame:  FF | VER | FLAGS | LEN(payload len) | V3PDU
 V3PDU:            vendor U16BE (29 = QTIL V3) | cmdDesc U16BE | payload
 cmdDesc:          feature[9:15] | type[7:8] | command[0:6]
 """
-import ctypes
 import json
 import queue
-import socket
 import threading
 import time
-import winreg
-from ctypes import (POINTER, Structure, c_char, c_char_p, c_int, c_ubyte, c_uint32,
-                    c_ulong, c_ulonglong, c_ushort, c_void_p, create_string_buffer)
+
+from transport import SppTransport, paired_devices  # noqa: F401  (public API of this module)
 
 SOF = 0xFF
 VER_V1 = 0x01
@@ -127,119 +124,6 @@ def encode_bands(start, bands, pregain=0.0):
     return bytes(out)
 
 
-# --------------------------------------------------------------------------- winsock
-class _WSA(Structure):
-    _fields_ = [("wVersion", c_ushort), ("wHighVersion", c_ushort),
-                ("szDescription", c_char * 257), ("szSystemStatus", c_char * 129),
-                ("iMaxSockets", c_ushort), ("iMaxUdpDg", c_ushort), ("lpVendorInfo", c_char_p)]
-
-
-class _GUID(Structure):
-    _fields_ = [("Data1", c_uint32), ("Data2", c_ushort), ("Data3", c_ushort), ("Data4", c_ubyte * 8)]
-
-
-class _SOCKADDR_BTH(Structure):
-    _pack_ = 1  # matches Windows ws2bth.h packing
-    _fields_ = [("addressFamily", c_ushort), ("btAddr", c_ulonglong),
-                ("serviceClassId", _GUID), ("port", c_ulong)]
-
-
-_SPP_GUID = _GUID(0x00001101, 0x0000, 0x1000,
-                  (c_ubyte * 8)(0x80, 0x00, 0x00, 0x80, 0x5F, 0x9B, 0x34, 0xFB))
-_ws = ctypes.WinDLL("ws2_32", use_last_error=True)
-_ws.WSAStartup.argtypes = (c_ushort, POINTER(_WSA))
-_ws.socket.argtypes = (c_int, c_int, c_int)
-_ws.socket.restype = c_void_p
-_ws.connect.argtypes = (c_void_p, c_void_p, c_int)
-_ws.send.argtypes = (c_void_p, c_char_p, c_int, c_int)
-_ws.recv.argtypes = (c_void_p, c_char_p, c_int, c_int)
-_ws.setsockopt.argtypes = (c_void_p, c_int, c_int, c_void_p, c_int)
-_ws.closesocket.argtypes = (c_void_p,)
-_ws.shutdown.argtypes = (c_void_p, c_int)
-
-
-def _mac_to_u64(mac):
-    v = 0
-    for part in mac.replace("-", ":").split(":"):
-        v = (v << 8) | int(part, 16)
-    return v
-
-
-def paired_devices():
-    """[(name, mac)] straight from the Windows Bluetooth stack registry key."""
-    out = []
-    path = r"SYSTEM\CurrentControlSet\Services\BTHPORT\Parameters\Devices"
-    try:
-        root = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, path)
-    except OSError:
-        return out
-    for i in range(winreg.QueryInfoKey(root)[0]):
-        sub = winreg.EnumKey(root, i)
-        mac = ":".join(sub[j:j + 2] for j in range(0, 12, 2)).upper()
-        name = ""
-        try:
-            with winreg.OpenKey(root, sub) as dk:
-                val, _ = winreg.QueryValueEx(dk, "Name")
-                name = (val.decode("utf-8", "ignore") if isinstance(val, bytes) else str(val)).strip("\x00 ")
-        except OSError:
-            pass
-        out.append((name, mac))
-    return out
-
-
-class SppTransport:
-    def __init__(self, mac, channel=0):
-        self.mac, self.channel, self._sock = mac, channel, None
-
-    def connect(self, timeout_s=15):
-        wsa = _WSA()
-        if _ws.WSAStartup(0x0202, ctypes.byref(wsa)) != 0:
-            raise OSError("WSAStartup failed")
-        sock = _ws.socket(AF_BTH, SOCK_STREAM, BTHPROTO_RFCOMM)
-        if not sock or sock == ctypes.c_void_p(-1).value:
-            raise OSError(ctypes.get_last_error(), "cannot create RFCOMM socket")
-        sa = _SOCKADDR_BTH()
-        sa.addressFamily = AF_BTH
-        sa.btAddr = _mac_to_u64(self.mac)
-        sa.serviceClassId = _SPP_GUID
-        sa.port = self.channel
-        if _ws.connect(ctypes.c_void_p(sock), ctypes.byref(sa), ctypes.sizeof(sa)) != 0:
-            err = ctypes.get_last_error()
-            _ws.closesocket(ctypes.c_void_p(sock))
-            raise OSError(err, "RFCOMM connect failed (earbuds out of range / not paired?)")
-        ms = c_ulong(int(timeout_s * 1000))
-        _ws.setsockopt(ctypes.c_void_p(sock), 0xFFFF, 0x1005, ctypes.byref(ms), 4)  # SO_SNDTIMEO
-        self._sock = ctypes.c_void_p(sock)
-
-    def send(self, data):
-        n = _ws.send(self._sock, data, len(data), 0)
-        if n <= 0:
-            raise OSError(ctypes.get_last_error(), "RFCOMM send failed")
-        return n
-
-    def recv(self, n=1024, timeout_s=1.0):
-        ms = c_ulong(int(timeout_s * 1000))
-        _ws.setsockopt(self._sock, 0xFFFF, 0x1006, ctypes.byref(ms), 4)  # SO_RCVTIMEO
-        buf = create_string_buffer(n)
-        r = _ws.recv(self._sock, buf, n, 0)
-        if r > 0:
-            return buf.raw[:r]
-        if r == 0:
-            raise ConnectionError("earbuds closed the RFCOMM channel")
-        err = ctypes.get_last_error()
-        if err in (10060, 10035):  # WSAETIMEDOUT / WSAEWOULDBLOCK
-            return b""
-        raise OSError(err, "RFCOMM recv failed")
-
-    def close(self):
-        if self._sock:
-            try:
-                _ws.shutdown(self._sock, 2)
-                _ws.closesocket(self._sock)
-            except OSError:
-                pass
-            self._sock = None
-
 
 # --------------------------------------------------------------------------- session
 class GaiaSession:
@@ -250,7 +134,7 @@ class GaiaSession:
             "connected": False, "mac": None, "name": None,
             "battery": {"left": None, "right": None, "case": None},
             "anc": None, "firmware": None, "sn_left": None, "sn_right": None,
-            "peers": [], "codec": None,
+            "peers": [], "multipoint": None, "codec": None,
             "eq": {"active": None, "presets": [], "pregain": 0, "bands": []},
             "error": None,
         }
@@ -404,6 +288,19 @@ class GaiaSession:
         self._notify()
         return self.state["sn_left"], self.state["sn_right"]
 
+    def get_multipoint(self):
+        payload, _ = self.request(FEAT_MULTIPOINT, 1)
+        enabled = bool(payload[0]) if payload else None
+        with self._lock:
+            self.state["multipoint"] = enabled
+        self._notify()
+        return enabled
+
+    def set_multipoint(self, enabled):
+        # verified by read-back: cmd 2 takes a single 0/1 byte, cmd 1 reports it
+        self.request(FEAT_MULTIPOINT, 2, bytes([1 if enabled else 0]))
+        return self.get_multipoint()
+
     def get_peers(self):
         payload, _ = self.request(FEAT_MULTIPOINT, 5)
         peers = []
@@ -474,7 +371,7 @@ class GaiaSession:
 
 
     def refresh_all(self):
-        for fn in (self.get_firmware, self.get_battery, self.get_anc, self.get_sn, self.get_peers, self.get_eq):
+        for fn in (self.get_firmware, self.get_battery, self.get_anc, self.get_sn, self.get_peers, self.get_multipoint, self.get_eq):
             try:
                 fn()
             except Exception as e:
@@ -511,5 +408,6 @@ if __name__ == "__main__":
     time.sleep(1.0)
     print(json.dumps(s.snapshot(), indent=2, ensure_ascii=False))
     s.disconnect()
+
 
 

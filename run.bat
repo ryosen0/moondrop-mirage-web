@@ -6,6 +6,5 @@ if errorlevel 1 (
   pause
   exit /b 1
 )
-echo Mirage bridge on http://127.0.0.1:8765
-python bridge\server.py
+python app.py
 pause

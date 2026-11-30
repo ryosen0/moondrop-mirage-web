@@ -107,6 +107,11 @@ function renderStatus(s) {
   $('snl').textContent = fmt(s.sn_left);
   $('snr').textContent = fmt(s.sn_right);
   $('peers').textContent = (s.peers || []).map((p) => p.name || p.mac).join(', ') || '—';
+
+  const mp = s.multipoint;
+  $('mpToggle').checked = mp === true;
+  $('mpToggle').disabled = mp === null || mp === undefined;
+  $('mpToggle').closest('.toggle-row').title = mp ? 'Multipoint on' : 'Multipoint off';
 }
 
 function battery(side, value) {
@@ -444,6 +449,15 @@ $('muteBtn').onclick = () => {
   const muted = $('muteBtn').getAttribute('aria-pressed') !== 'true';
   $('muteBtn').setAttribute('aria-pressed', String(muted));
   pushVolume({ muted });
+};
+
+$('mpToggle').onchange = async (ev) => {
+  try {
+    await api('/api/multipoint', { enabled: ev.target.checked });
+  } catch (e) {
+    ev.target.checked = !ev.target.checked;
+    toast(`Multipoint not changed: ${e.message}`);
+  }
 };
 
 

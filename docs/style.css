@@ -323,17 +323,20 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
   .rail {
     position: static;
     height: auto;
+    flex-wrap: wrap;
     flex-direction: row;
     align-items: center;
-    gap: 16px;
+    gap: 12px;
     border-right: 0;
     border-bottom: 1px solid var(--line);
     padding: 12px 16px;
   }
-  .rail-nav { flex-direction: row; overflow: auto; }
-  .rail-foot { margin: 0 0 0 auto; flex-direction: row; align-items: center; gap: 12px; }
+  .brand { flex: 0 0 auto; }
+  .brand-sub { white-space: nowrap; }
+  .rail-nav { flex: 1 1 100%; order: 3; flex-direction: row; overflow-x: auto; }
+  .rail-foot { order: 2; margin: 0 0 0 auto; flex-direction: row; align-items: center; gap: 12px; }
   .rail-note { display: none; }
-  .main { padding: 20px 16px 48px; }
+  .main { min-width: 0; padding: 20px 16px 48px; }
   .battery { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .bands-head, .band { grid-template-columns: 20px 80px 100px minmax(90px, 1fr) 70px; gap: 8px; }
 }
@@ -362,3 +365,4 @@ code { font-family: var(--mono); font-size: 12px; background: var(--surface-2); 
 }
 
 .battery.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
